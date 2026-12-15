@@ -39,14 +39,12 @@ struct MatchupBlockView: View {
                 Text(player.primaryPosition)
                     .labelFont(size: 15)
 
-                Text("·")
-                    .labelFont(size: 16)
-
-                if role == .batter, let side = player.batSide {
-                    Text(side.displayCode)
-                        .labelFont(size: 15)
-                } else if role == .pitcher, let hand = player.pitchHand {
-                    Text("\(hand.displayCode)HP")
+                if let hand = role == .batter
+                    ? player.batSide?.displayCode
+                    : player.pitchHand.map({ "\($0.displayCode)HP" }) {
+                    Text("·")
+                        .labelFont(size: 16)
+                    Text(hand)
                         .labelFont(size: 15)
                 }
             }

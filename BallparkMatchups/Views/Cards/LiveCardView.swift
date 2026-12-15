@@ -52,7 +52,6 @@ struct LastEventView: View {
                 Text(text)
                     .font(.system(size: 13, weight: .regular))
                     .foregroundColor(Theme.primaryText.opacity(0.75))
-                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

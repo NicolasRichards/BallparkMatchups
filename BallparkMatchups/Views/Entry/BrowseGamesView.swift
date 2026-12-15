@@ -2,7 +2,17 @@ import SwiftUI
 
 struct BrowseGamesView: View {
     @EnvironmentObject private var app: AppViewModel
-    @State private var filter: GameFilter = .mlb
+    /// The filter the user picked; nil until they pick one.
+    @State private var chosenFilter: GameFilter?
+
+    /// MLB until the user says otherwise, unless the day has games and none of
+    /// them are MLB's, as in the Fall League season. Starting there would open
+    /// on "NO MLB GAMES TODAY" with the day's games hidden behind another tab.
+    private var filter: GameFilter {
+        if let chosenFilter { return chosenFilter }
+        let onlyOtherLeagues = !app.browseGames.isEmpty && app.browseGames.allSatisfy(\.isMiLB)
+        return onlyOtherLeagues ? .all : .mlb
+    }
 
     enum GameFilter: String, CaseIterable {
         case mlb = "MLB"
@@ -31,7 +41,9 @@ struct BrowseGamesView: View {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(Theme.primaryText)
+                    .iconTapTarget(.leading)
             }
+            .accessibilityLabel("Back")
 
             Spacer()
 
@@ -45,14 +57,25 @@ struct BrowseGamesView: View {
             Button {
                 Task { await app.loadBrowseGames() }
             } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 15))
-                    .foregroundColor(Theme.primaryText)
+                // The list stays up while it reloads, so this is what shows
+                // that a tap did something.
+                Group {
+                    if app.browseLoading {
+                        ProgressView()
+                            .tint(Theme.secondaryText)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 15))
+                            .foregroundColor(Theme.primaryText)
+                    }
+                }
+                .iconTapTarget(.trailing)
             }
+            .disabled(app.browseLoading)
+            .accessibilityLabel("Refresh")
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 16)
-        .padding(.top, 44)
+        .padding(.vertical, 4)
     }
 
     // MARK: - Filter
@@ -71,7 +94,7 @@ struct BrowseGamesView: View {
 
     private func filterChip(_ f: GameFilter) -> some View {
         Button {
-            filter = f
+            chosenFilter = f
         } label: {
             Text(f.rawValue)
                 .font(.system(size: 13, weight: .semibold))
@@ -86,7 +109,7 @@ struct BrowseGamesView: View {
 
     private var gameList: some View {
         Group {
-            if app.browseLoading {
+            if app.browseLoading && app.browseGames.isEmpty {
                 ProgressView()
                     .tint(Theme.secondaryText)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -212,7 +235,9 @@ struct BrowseGamesView: View {
         }
         return bucketOrder.compactMap { bucket in
             guard let games = dict[bucket], !games.isEmpty else { return nil }
-            let sorted = games.sorted { $0.gameDate < $1.gameDate }
+            // Many games share a start time; the second key keeps their order
+            // from depending on how MLB happened to list them.
+            let sorted = games.sorted { ($0.gameDate, $0.gamePk) < ($1.gameDate, $1.gamePk) }
             return BucketSection(bucket: bucket, games: sorted)
         }
     }

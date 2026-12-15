@@ -94,7 +94,7 @@ struct EntryView: View {
                 .primaryFont(size: 16, weight: .bold)
 
             if let next = app.nextHomeGame {
-                let dateStr = formatDate(next.gameDate)
+                let dateStr = formatDate(next)
                 Text("Next home game: \(dateStr)")
                     .labelFont(size: 14)
                     .padding(.top, 4)
@@ -142,8 +142,11 @@ struct EntryView: View {
         }
     }
 
-    private func formatDate(_ date: Date) -> String {
-        date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day().hour().minute())
+    private func formatDate(_ game: GameSummary) -> String {
+        let day = Date.FormatStyle.dateTime.weekday(.wide).month(.abbreviated).day()
+        // A TBD game's listed time is a placeholder, not a start
+        if game.startTimeTBD { return game.gameDate.formatted(day) + ", time TBD" }
+        return game.gameDate.formatted(day.hour().minute())
     }
 }
 

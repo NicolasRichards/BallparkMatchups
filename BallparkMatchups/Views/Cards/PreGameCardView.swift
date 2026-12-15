@@ -33,14 +33,14 @@ struct PreGameCardView: View {
             // Pitchers
             VStack(alignment: .leading, spacing: 10) {
                 pitcherLine(
-                    team: info.homeTeam,
-                    name: info.homePitcher,
-                    hand: info.homeHand
-                )
-                pitcherLine(
                     team: info.awayTeam,
                     name: info.awayPitcher,
                     hand: info.awayHand
+                )
+                pitcherLine(
+                    team: info.homeTeam,
+                    name: info.homePitcher,
+                    hand: info.homeHand
                 )
             }
         }
@@ -48,6 +48,8 @@ struct PreGameCardView: View {
         .padding(.horizontal, 20)
         .onAppear { updateCountdown() }
         .onReceive(timer) { _ in updateCountdown() }
+        // A TBD start being set, or a delay moving it, shouldn't wait for the timer
+        .onChange(of: info.firstPitch) { _, _ in updateCountdown() }
     }
 
     private func pitcherLine(team: String, name: String?, hand: String?) -> some View {

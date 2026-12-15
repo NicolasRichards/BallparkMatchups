@@ -22,7 +22,9 @@ struct BvPCardView: View {
         } else if bvp.pa >= 1 {
             limitedHistory
         } else {
-            Text("First career meeting")
+            // "First career meeting", or "First AAA career meeting": the API
+            // counts one level at a time, so that is all it can vouch for.
+            Text("First \(bvp.scope) meeting")
                 .labelFont(size: 15)
         }
     }
@@ -33,6 +35,9 @@ struct BvPCardView: View {
                 .font(.system(size: 30, weight: .bold, design: .monospaced))
                 .foregroundColor(Theme.primaryText)
                 .monospacedDigit()
+                // A slugging of 1.000 or more is a digit too wide for a small phone
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
 
             HStack(spacing: 12) {
                 statPair("\(bvp.pa) PA")

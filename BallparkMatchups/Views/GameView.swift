@@ -45,21 +45,21 @@ struct GameView: View {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(Theme.primaryText)
+                    .iconTapTarget(.leading)
             }
+            .accessibilityLabel("Back")
 
             if let score = vm.scoreDisplay {
                 Text("\(score.awayAbbr) \(score.awayScore)  \(score.homeAbbr) \(score.homeScore)")
                     .font(.system(size: 14, weight: .semibold, design: .monospaced))
                     .foregroundColor(Theme.primaryText)
-                    .padding(.leading, 14)
             }
 
             Spacer()
 
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 14)
-        .padding(.top, 44)
+        .padding(.vertical, 4)
     }
 
     // MARK: - Connection Banner
@@ -70,7 +70,8 @@ struct GameView: View {
         case .ok:
             EmptyView()
         case .retrying(_, let failures):
-            if failures >= 3 {
+            // The third failure in a row is .degraded, below
+            if failures >= 2 {
                 ConnectionBanner(text: "Reconnecting…")
             }
         case .degraded:
@@ -179,7 +180,7 @@ struct PostponedView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("TONIGHT'S GAME POSTPONED")
+            Text("GAME POSTPONED")
                 .primaryFont(size: 20, weight: .bold)
             Text("Game was postponed\(reason.isEmpty ? "." : " due to \(reason.lowercased()).")")
                 .labelFont(size: 15)

@@ -23,6 +23,13 @@ extension Color {
 // MARK: - Text Modifiers
 
 extension View {
+    /// A bare icon is too small to hit reliably; this makes the full 44 points
+    /// Apple recommends respond, keeping the icon against the given edge.
+    func iconTapTarget(_ alignment: Alignment) -> some View {
+        self.frame(width: 44, height: 44, alignment: alignment)
+            .contentShape(Rectangle())
+    }
+
     func statFont(size: CGFloat, bold: Bool = false) -> some View {
         self.font(.system(size: size, weight: bold ? .bold : .regular, design: .monospaced))
     }

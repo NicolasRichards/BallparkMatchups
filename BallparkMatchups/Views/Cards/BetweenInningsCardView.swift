@@ -71,10 +71,11 @@ struct BetweenInningsCardView: View {
     }
 
     private func ordinal(_ n: Int) -> String {
-        switch n {
-        case 1: return "1st"
-        case 2: return "2nd"
-        case 3: return "3rd"
+        switch (n % 10, n % 100) {
+        case (_, 11...13): return "\(n)th"
+        case (1, _): return "\(n)st"
+        case (2, _): return "\(n)nd"
+        case (3, _): return "\(n)rd"
         default: return "\(n)th"
         }
     }
