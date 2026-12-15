@@ -36,6 +36,10 @@ Poll path, push off:
 - two ordinary at-bats with nothing failing, including the exact number of
   requests each makes
 - the phone locking in the middle of a refresh, then unlocking
+- a pitcher the roster lists as switch-handed: both splits and the card follow
+  the hand he is throwing with
+- two players who have never met: the head-to-head section says so, and is not
+  asked for again
 
 Push path:
 
@@ -47,9 +51,9 @@ Push path:
 - updates during a half-inning break do not restart the poll loop
 - a late-inning break is not polled every 5s while the socket is healthy
 
-Each of these failed against the code as it stood before the 2026-11-16 fixes
-(17 failing checks), which is the evidence that the scenarios test what they
-claim to.
+Each of these failed against the code as it stood before it was fixed (17
+checks before the 2026-11-16 fixes, 3 before those of 2026-12-14), which is the
+evidence that the scenarios test what they claim to.
 
 ## Keeping it working
 

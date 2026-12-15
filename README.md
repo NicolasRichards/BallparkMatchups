@@ -166,7 +166,11 @@ reopened.
 ## Data Notes
 
 - "Today" rolls over at 3 a.m. Eastern for every venue, so late West Coast games stay listed after local midnight (not the venue's or the device's time zone)
-- BvP: full slash line at 6+ PA; raw line at 1-5 PA. Intended: "First meeting" at 0 PA. At present the section is hidden instead, because a 0 PA line is dropped before it reaches the card
+- BvP: full slash line at 6+ PA; raw line at 1-5 PA; "First career meeting" at 0 PA ("First AAA career meeting" and so on in the minors, since the API counts one level at a time). The section is hidden only when the request failed
+- Handedness for splits is the side each player is using in this at-bat (`currentPlay.matchup`), falling back to the roster. MLB lists a switch pitcher as "S" even when he throws right-handed to everyone
+- A pitcher's platoon split is shown only for the side the batter is hitting from; when that one is missing, none is shown
+- Suspended games (about 80 a season, mostly in the minors) are listed under FINAL on the night play stops, and as still to come on the day they resume, which MLB marks with `resumedFrom`
+- The game feed and the schedule skip iOS's local cache. MLB marks them reusable for 10 and 20 seconds, so a 5-second poll could get back the copy the app already had. Stats keep the cache (5 minutes), because every out asks for the same splits again
 - Career splits: minimum 25 PA to display
 - Season splits: minimum 15 PA to display
 - Fall League splits: minimum 10 PA, season and career alike

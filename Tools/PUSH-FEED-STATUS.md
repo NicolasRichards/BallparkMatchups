@@ -54,7 +54,7 @@ past 700 KB and the ratio should improve further.
 ## Picking it back up
 
 ```sh
-cd Tools/swift-verify && swift test     # 75 tests, seconds, no Xcode needed
+cd Tools/swift-verify && swift test     # 87 tests, seconds, no Xcode needed
 Tools/game-sim/run.sh                   # the real view model and stream against scripted games, ~90s
 ```
 

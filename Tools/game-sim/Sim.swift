@@ -21,6 +21,10 @@ struct Spec {
     var home = 0
     var away = 0
     var people: [Int] = []
+    /// What the roster lists for the pitcher, and the sides the at-bat reports.
+    var pitcherRosterHand = "R"
+    var batting: String?
+    var throwing: String?
 }
 
 func timecode(_ seq: Int) -> String {
@@ -30,9 +34,11 @@ func timecode(_ seq: Int) -> String {
 func feed(_ s: Spec) -> Data {
     func person(_ id: Int) -> String {
         let pitcher = id % 1000 >= 200
-        return #""ID\#(id)":{"id":\#(id),"fullName":"Player \#(id)","primaryPosition":{"code":"\#(pitcher ? "1" : "6")","abbreviation":"\#(pitcher ? "P" : "SS")"},"batSide":{"code":"R"},"pitchHand":{"code":"R"}}"#
+        return #""ID\#(id)":{"id":\#(id),"fullName":"Player \#(id)","primaryPosition":{"code":"\#(pitcher ? "1" : "6")","abbreviation":"\#(pitcher ? "P" : "SS")"},"batSide":{"code":"\#(id == s.batter ? s.batting ?? "R" : "R")"},"pitchHand":{"code":"\#(pitcher ? s.pitcherRosterHand : "R")"}}"#
     }
     let people = Set(s.people + [s.batter, s.pitcher]).sorted().map(person).joined(separator: ",")
+    let hands = (s.batting.map { #","batSide":{"code":"\#($0)"}"# } ?? "")
+        + (s.throwing.map { #","pitchHand":{"code":"\#($0)"}"# } ?? "")
     let offense = s.on.map { #""\#($0)":{"id":999}"# }.joined(separator: ",")
     let json = """
     {"metaData":{"timeStamp":"\(timecode(s.seq))"},
@@ -43,7 +49,7 @@ func feed(_ s: Spec) -> Data {
        "players":{\(people)}},
      "liveData":{
        "plays":{"currentPlay":{"atBatIndex":\(s.atBat),
-                  "matchup":{"batter":{"id":\(s.batter)},"pitcher":{"id":\(s.pitcher)}},
+                  "matchup":{"batter":{"id":\(s.batter)},"pitcher":{"id":\(s.pitcher)}\(hands)},
                   "count":{"balls":\(s.balls),"strikes":\(s.strikes),"outs":\(s.outs)}},
                 "allPlays":[]},
        "linescore":{"currentInning":\(s.inning),"inningState":"\(s.half)","scheduledInnings":9,
@@ -294,6 +300,53 @@ let api = MLBAPIClient.shared
     return out
 }
 
+/// MLB lists a switch pitcher as "S" even when he throws right-handed to
+/// everyone, as the only one active in 2026 did.
+@MainActor func switchPitcherUsesTheHandHeIsThrowingWith() async -> [Check] {
+    let s = "switch pitcher"
+    var out: [Check] = []
+    let pk = 9006
+    await api.script(gamePk: pk, feeds: [
+        feed(Spec(seq: 0, inning: 2, atBat: 5, batter: 7101, pitcher: 7200,
+                  pitcherRosterHand: "S", batting: "L", throwing: "R")),
+    ])
+    let vm = GameViewModel(gamePk: pk, venueName: "Sim Park")
+    vm.startPolling()
+    await pause(1.5)
+    let c = card(vm)
+    let codes = c?.batterSplits.map(\.sitCode) ?? []
+    out.append(Check(scenario: s, name: "a left-handed batter gets his split against right-handers",
+                     ok: codes.contains("vr") && !codes.contains("vl"), detail: codes.joined(separator: ",")))
+    out.append(Check(scenario: s, name: "…and the pitcher's split against left-handed batters",
+                     ok: c?.pitcherSplit?.sitCode == "vl", detail: c?.pitcherSplit?.sitCode ?? "none"))
+    out.append(Check(scenario: s, name: "the card shows the hand he is throwing with",
+                     ok: c?.pitcher.pitchHand == .right, detail: c?.pitcher.pitchHand?.rawValue ?? "none"))
+    vm.stopPolling()
+    return out
+}
+
+/// Two players who have never met, which is not the same as a failed request.
+@MainActor func firstMeetingIsShown() async -> [Check] {
+    let s = "first meeting"
+    var out: [Check] = []
+    let pk = 9007
+    await api.script(gamePk: pk, feeds: [
+        feed(Spec(seq: 0, atBat: 5, batter: 8101, pitcher: 8200)),
+        feed(Spec(seq: 5, strikes: 1, atBat: 5, batter: 8101, pitcher: 8200)),
+    ])
+    await api.setEmpty("bvp:8101")
+    let vm = GameViewModel(gamePk: pk, venueName: "Sim Park")
+    vm.startPolling()
+    await pause(7)
+    let c = card(vm)
+    out.append(Check(scenario: s, name: "the head-to-head section is there with 0 PA",
+                     ok: c?.bvp?.pa == 0, detail: c?.bvp.map { "\($0.pa) PA (\($0.scope))" } ?? "no section"))
+    let n = await api.hits("bvp:8101").count
+    out.append(Check(scenario: s, name: "…and is not asked for again", ok: n == 1, detail: "\(n) requests"))
+    vm.stopPolling()
+    return out
+}
+
 // MARK: - Push-path scenarios (push on)
 
 /// Brings a game up with the socket open and one patch applied, and waits for
@@ -487,7 +540,9 @@ struct Sim {
         async let c = situationUpdatesDespiteFailure()
         async let d = normalAtBats()
         async let e = cancelledRefreshIsRedone()
-        all += await a + b + c + d + e
+        async let l = switchPitcherUsesTheHandHeIsThrowingWith()
+        async let m = firstMeetingIsShown()
+        all += await a + b + c + d + e + l + m
 
         FeatureFlags.pushFeedEnabled = true
         async let f = killSwitchTripsDespiteEmptyAnswers()
