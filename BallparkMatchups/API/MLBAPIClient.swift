@@ -35,7 +35,7 @@ actor MLBAPIClient {
         if let id = venueId {
             url += "&venueIds=\(id)"
         }
-        return try await fetch(ScheduleResponse.self, from: url)
+        return try await fetch(ScheduleResponse.self, from: url, live: true)
     }
 
     /// One venue's games over a range of yyyy-MM-dd dates, inclusive.
@@ -48,7 +48,7 @@ actor MLBAPIClient {
 
     func fetchLiveFeed(gamePk: Int) async throws -> LiveFeedResponse {
         let url = "\(baseURL)/api/v1.1/game/\(gamePk)/feed/live"
-        return try await fetch(LiveFeedResponse.self, from: url)
+        return try await fetch(LiveFeedResponse.self, from: url, live: true)
     }
 
     // MARK: - Push Feed (Gameday socket companion endpoints)
@@ -159,7 +159,7 @@ actor MLBAPIClient {
             throw APIError.invalidURL(urlString)
         }
         do {
-            let (data, response) = try await session.data(from: url)
+            let (data, response) = try await session.data(for: Self.request(url, live: true))
             if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
                 throw APIError.httpError(http.statusCode)
             }
@@ -173,12 +173,25 @@ actor MLBAPIClient {
         }
     }
 
-    private func fetch<T: Decodable>(_ type: T.Type, from urlString: String) async throws -> T {
+    /// `live` skips the phone's own copy of an earlier answer.
+    ///
+    /// MLB marks the game feed reusable for 10 seconds and the schedule for 20.
+    /// iOS honours that for any answer under about 500 KB, which the feed is
+    /// until the middle innings, so every other 5-second poll came back with
+    /// the feed the app already had, and a tap on Refresh could do nothing.
+    ///
+    /// Stats are left alone. They are marked reusable for five minutes, and
+    /// every out and runner change asks for the same season splits again.
+    private static func request(_ url: URL, live: Bool) -> URLRequest {
+        URLRequest(url: url, cachePolicy: live ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy)
+    }
+
+    private func fetch<T: Decodable>(_ type: T.Type, from urlString: String, live: Bool = false) async throws -> T {
         guard let url = URL(string: urlString) else {
             throw APIError.invalidURL(urlString)
         }
         do {
-            let (data, response) = try await session.data(from: url)
+            let (data, response) = try await session.data(for: Self.request(url, live: live))
             if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
                 throw APIError.httpError(http.statusCode)
             }

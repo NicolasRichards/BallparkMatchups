@@ -50,7 +50,7 @@ final class GameViewModel: ObservableObject {
     /// The at-bat on screen was built while a stats request was failing, so
     /// its card is missing splits or the head-to-head line. See `StatsRetry`.
     private var statsRetry: StatsRetry?
-    private var careerBvPCache: [BvPKey: BvPLine?] = [:]
+    private var careerBvPCache: [BvPKey: BvPLine] = [:]
     /// Batter's overall OPS, the baselines the split filter compares against.
     /// nil means the request worked but he has no such line yet.
     private var baselineOPSCache: [BaselineKey: Double?] = [:]
@@ -806,8 +806,10 @@ final class GameViewModel: ObservableObject {
         // back empty, and a card built from that would be recorded as this
         // at-bat's. Nor can a card be built without both players.
         guard !Task.isCancelled,
-              let bInfo = batterInfo, let pInfo = pitcherInfo
+              let bInfo = batterInfo, var pInfo = pitcherInfo
         else { return false }
+        // A switch pitcher is shown with the hand he is using, not "SHP".
+        if let hand = Self.activeHands(in: feed).pitching { pInfo.pitchHand = hand }
 
         // The stats are extras, and a failed request for one must not hold
         // the card back: the previous batter's would stay up in its place for
@@ -836,9 +838,9 @@ final class GameViewModel: ObservableObject {
             batter: bInfo,
             pitcher: pInfo,
             situation: sit,
-            // The outer nil is a failed request, the inner one no history.
-            // Either way there is no head-to-head line to show.
-            bvp: bvpLoaded ?? nil,
+            // nil when the request failed, so the card says nothing rather
+            // than claim a first meeting it can't vouch for.
+            bvp: bvpLoaded,
             batterSplits: newBatterSplits,
             pitcherSplit: newPitcherSplit,
             batterGame: batterGame,
@@ -927,19 +929,19 @@ final class GameViewModel: ObservableObject {
         return ops
     }
 
-    /// Cache the answer, including "no history", but not a failed request —
-    /// that would hide this matchup for the rest of the game. The outer nil
-    /// means the request failed; the inner one means no history.
-    private func cachedOrFetchBvP(batterId: Int, pitcherId: Int) async -> BvPLine?? {
+    /// Cache the answer, including a 0 PA line for two players who have never
+    /// met, but not a failed request — that would hide this matchup for the
+    /// rest of the game. nil means the request failed.
+    private func cachedOrFetchBvP(batterId: Int, pitcherId: Int) async -> BvPLine? {
         let key = BvPKey(batterId: batterId, pitcherId: pitcherId)
         if let cached = careerBvPCache[key] { return cached }
         do {
             // vsPlayer is the batter's own line, so it is scoped to his
             // league. In the Fall League the pitcher may be at another level
             // entirely, in which case there is no head-to-head to find and
-            // the card reads "First meeting" — correct, if sparse.
+            // the card reads "First AFL career meeting" — correct, if sparse.
             var line = try await api.fetchBvP(batterId: batterId, pitcherId: pitcherId, sportId: sportId).toBvPLine()
-            line?.scope = careerScope(in: sportId)
+            line.scope = careerScope(in: sportId)
             careerBvPCache[key] = line
             return line
         } catch { return nil }
@@ -1012,8 +1014,13 @@ final class GameViewModel: ObservableObject {
         isFirstBatter: Bool
     ) -> (batterSplits: [SplitLine], pitcherSplit: SplitLine?) {
         shownSplitData = data
-        let pitcherHand = playerCache[tick.pitcherId]?.pitchHand
-        let batterHand = playerCache[tick.batterId]?.batSide
+        // The at-bat says which side each man is using right now. The roster
+        // only says what he can do: MLB lists a switch pitcher as "S" even
+        // when he throws right-handed to everyone, and guessing his hand from
+        // the batter's side put up the wrong split.
+        let hands = Self.activeHands(in: feed)
+        let pitcherHand = hands.pitching ?? playerCache[tick.pitcherId]?.pitchHand
+        let batterHand = hands.batting ?? playerCache[tick.batterId]?.batSide
         let scoreDiff = scoreDisplay.map { abs($0.homeScore - $0.awayScore) }
 
         let batter3 = SplitPriorityEngine.selectBatterSplits(
@@ -1044,6 +1051,16 @@ final class GameViewModel: ObservableObject {
         debugInfo.candidateSplits = data.batterSplits.count + data.pitcherSplits.count
         debugInfo.shownSplits = batter3.count + (pitcherSplit != nil ? 1 : 0)
         return (batter3, pitcherSplit)
+    }
+
+    /// The side the current batter is hitting from and the hand the pitcher is
+    /// throwing with, when the feed gives them.
+    private static func activeHands(in feed: LiveFeedResponse) -> (batting: Handedness?, pitching: Handedness?) {
+        let matchup = feed.liveData?.plays?.currentPlay?.matchup
+        return (
+            matchup?.batSide.flatMap { Handedness(rawValue: $0.code) },
+            matchup?.pitchHand.flatMap { Handedness(rawValue: $0.code) }
+        )
     }
 
     /// True when this pitcher is not his team's starter.

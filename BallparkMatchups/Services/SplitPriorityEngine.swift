@@ -146,17 +146,13 @@ struct SplitPriorityEngine {
 
         // Handedness fallback — match the side the batter is hitting from. A
         // switch hitter bats left against a right-hander and right against a
-        // lefty; an unknown pitcher is assumed right-handed, as above.
+        // lefty; an unknown pitcher is assumed right-handed, as above. When
+        // the matching split is missing, show none: how he fares against the
+        // other side says nothing about this batter.
         let battingSide: Handedness? = batterHand == .switchHitter
             ? (pitcherHand == .left ? .right : .left)
             : batterHand
-        switch battingSide {
-        case .left:                  if let s = best("vl") ?? best("vr") { return s }
-        case .right, .switchHitter:  if let s = best("vr") ?? best("vl") { return s }
-        case nil:                    if let s = best("vr") ?? best("vl") { return s }
-        }
-
-        return nil
+        return best(battingSide == .left ? "vl" : "vr")
     }
 
     // MARK: - sitCode Labels
@@ -200,15 +196,18 @@ struct SplitPriorityEngine {
 // MARK: - Stats Parsing Helpers
 
 extension StatsResponse {
-    func toBvPLine() -> BvPLine? {
+    /// The batter's line against this pitcher. Two players who have never met
+    /// get a 0 PA line, which the card shows as a first meeting; a request
+    /// that fails never reaches here.
+    func toBvPLine() -> BvPLine {
         // vsPlayer answers with two groups: one row per season ("vsPlayer") and
         // the career total ("vsPlayerTotal"). Their order varies between
         // requests, so taking the first group sometimes showed a single
         // season as the career line.
         let total = stats.first { $0.type?.displayName == "vsPlayerTotal" } ?? stats.first
-        guard let split = total?.splits.first else { return nil }
-        let stat = split.stat
-        guard let pa = stat.plateAppearances, pa > 0 else { return nil }
+        guard let stat = total?.splits.first?.stat,
+              let pa = stat.plateAppearances, pa > 0
+        else { return .noHistory }
         let opsDouble = stat.ops.flatMap { Double($0) }
         return BvPLine(
             pa: pa,

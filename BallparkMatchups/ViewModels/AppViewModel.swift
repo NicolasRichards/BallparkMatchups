@@ -21,11 +21,18 @@ final class AppViewModel: ObservableObject {
     private let api = MLBAPIClient.shared
     private let sessionKey = "activeSession_v1"
     private var gameStateObserver: AnyCancellable?
+    private var permissionObserver: AnyCancellable?
     private var gameReturnState: AppState = .entry
 
     // MARK: - Boot
 
     func onAppear() async {
+        // Sent for a Precise Location change too, with the status the same
+        permissionObserver = location.$authorizationStatus
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.resumeDetectionIfAllowed() }
+
         // Load the venue cache first: session restore looks the saved venue up
         // in it, and loading is local and quick. A background load let the
         // lookup run first against an empty list. The network refresh can
@@ -137,7 +144,9 @@ final class AppViewModel: ObservableObject {
             .sink { [weak self] newState in
                 guard let self else { return }
                 switch newState {
-                case .final_, .postponed, .cancelled, .suspended:
+                // Not .suspended: the game picks up again, sometimes while
+                // this card is still open, and the mark is never taken off.
+                case .final_, .postponed, .cancelled:
                     if var session = self.loadSession(), session.lastKnownState == nil {
                         session.lastKnownState = "over"
                         self.saveSession(session)
@@ -189,11 +198,13 @@ final class AppViewModel: ObservableObject {
         } else {
             // Doubleheader. Status comes from abstractGameState, so a delayed
             // game still counts as under way and a postponed one counts as over.
-            let inProgress = games.filter { $0.status.isUnderway }
+            // MLB doesn't always list the two in the order they are played.
+            let games = games.sorted { ($0.gameDate, $0.gamePk) < ($1.gameDate, $1.gamePk) }
+            let inProgress = games.filter(\.isUnderway)
             if inProgress.count == 1 {
                 gamePk = inProgress[0].gamePk
             } else if inProgress.isEmpty {
-                let notFinal = games.first { !$0.status.isOver }
+                let notFinal = games.first { !$0.isOver }
                 gamePk = (notFinal ?? games[0]).gamePk
             } else {
                 gamePk = games[0].gamePk
@@ -212,7 +223,7 @@ final class AppViewModel: ObservableObject {
                 startDate: APIDates.todayString(),
                 endDate: APIDates.todayString(offsetDays: 30)
             )
-            let future = resp.validGames.filter { !$0.status.isOver }
+            let future = resp.validGames.filter { !$0.isOver }
             if let first = future.first {
                 nextHomeGame = mapToSummary(first)
             }
@@ -242,8 +253,8 @@ final class AppViewModel: ObservableObject {
             sportId: sportId,
             currentInning: game.linescore?.currentInning,
             inningState: game.linescore?.inningState,
-            isUnderway: game.status.isUnderway,
-            isOver: game.status.isOver,
+            isUnderway: game.isUnderway,
+            isOver: game.isOver,
             startTimeTBD: game.status.startTimeTBD == true
         )
     }
@@ -271,6 +282,23 @@ final class AppViewModel: ObservableObject {
 
     func handleForeground() {
         gameVM?.handleForeground()
+    }
+
+    /// Two screens send the user to Settings to change how the app may use
+    /// location. Once they have, carry on rather than leave the screen still
+    /// asking for it. Driven by the change itself: on the way back to the app
+    /// iOS still reports the old permission for a moment.
+    private func resumeDetectionIfAllowed() {
+        switch state {
+        case .locationDenied where location.isAuthorized,
+             .notAtBallpark(preciseLocationOff: true) where location.isPrecise:
+            // Set now, not when the task starts: iOS can report one change
+            // twice, and the second must find this already under way.
+            state = .locating
+            Task { await detectLocation() }
+        default:
+            break
+        }
     }
 
     func handleBackground() {

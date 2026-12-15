@@ -72,7 +72,7 @@ struct PlayerInfo {
     let fullName: String
     let primaryPosition: String   // "3B", "RHP", "LHP", etc.
     let batSide: Handedness?
-    let pitchHand: Handedness?
+    var pitchHand: Handedness?
     let heightFeet: Int?
     let heightInches: Int?
     let weightLbs: Int?
@@ -107,6 +107,9 @@ struct BvPLine {
     /// What the line covers, e.g. "career" or, in the minors, "AAA career":
     /// the API counts one level at a time.
     var scope = "career"
+
+    static let noHistory = BvPLine(pa: 0, atBats: 0, hits: 0, avg: ".---", obp: ".---", slg: ".---",
+                                   ops: nil, hr: 0, so: 0, bb: 0)
 
     // Raw hit line used when PA is small. Built from the real counts:
     // deriving hits from avg × PA truncated 1-for-3 (.333 × 3) to 0 and
@@ -291,6 +294,10 @@ struct GameSummary: Identifiable {
     var bucketLabel: String {
         if isUnderway { return "LIVE NOW" }
         if isOver { return "FINAL" }
+        // The placeholder is game 1's start plus five minutes, which put game 2
+        // under STARTING SOON all through game 1. Once the teams are
+        // getting ready the status says so.
+        if startTimeTBD && detailedState.hasPrefix("Scheduled") { return "LATER TODAY" }
         // Not started yet. Past its start time means it is late (a delayed
         // start, a long warmup) — still coming, not over.
         let diff = gameDate.timeIntervalSince(Date())

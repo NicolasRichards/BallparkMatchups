@@ -46,6 +46,20 @@ struct ScheduleResponse: Codable {
         let gameDate: String
         let linescore: LinescoreBasic?
         let seriesDescription: String?
+        /// When a suspended game started, set only on its entry for the day it
+        /// resumes. About eighty games a season are suspended, most of them in
+        /// the minors, and each is listed on both days.
+        let resumedFrom: String?
+
+        /// Nothing more will be played on the day this entry is for.
+        var isOver: Bool {
+            // "Suspended" is the same status on the night play stopped and on
+            // the day it picks up again; only on the first is the game done.
+            if status.isSuspended { return resumedFrom == nil }
+            return status.isOver
+        }
+
+        var isUnderway: Bool { status.isUnderway }
 
         struct GameStatus: Codable {
             let detailedState: String
@@ -58,10 +72,14 @@ struct ScheduleResponse: Codable {
             /// game 1's time plus five minutes, which is not a real start time.
             let startTimeTBD: Bool?
 
-            /// Nothing more will be played today: final in any form, postponed,
-            /// cancelled, or suspended until another day.
-            var isOver: Bool {
-                if detailedState.hasPrefix("Suspended") { return true }
+            var isSuspended: Bool { detailedState.hasPrefix("Suspended") }
+
+            /// Not being played and not about to be: final in any form,
+            /// postponed, cancelled, or suspended. Ask the game rather than its
+            /// status, which can't tell a suspended game's two days apart.
+            /// MLB's abstract state for a suspended game is "Live".
+            fileprivate var isOver: Bool {
+                if isSuspended { return true }
                 if let abstractGameState { return abstractGameState == "Final" }
                 return ["Final", "Game Over", "Completed Early", "Forfeit", "Postponed", "Cancelled"]
                     .contains { detailedState.hasPrefix($0) }
@@ -69,7 +87,7 @@ struct ScheduleResponse: Codable {
 
             /// The game has started and is still going, including delays and
             /// replay reviews. Warmup is Live to MLB but no pitch has been thrown.
-            var isUnderway: Bool {
+            fileprivate var isUnderway: Bool {
                 guard !isOver else { return false }
                 if let abstractGameState {
                     return abstractGameState == "Live" && detailedState != "Warmup"
@@ -250,10 +268,13 @@ struct LiveFeedResponse: Codable {
                     }
                 }
 
+                /// Optional because patches build a subtree one leaf at a
+                /// time: a count holding only `strikes` must not fail the
+                /// whole feed and cost a full download.
                 struct Count: Codable {
-                    let balls: Int
-                    let strikes: Int
-                    let outs: Int
+                    let balls: Int?
+                    let strikes: Int?
+                    let outs: Int?
                 }
             }
         }

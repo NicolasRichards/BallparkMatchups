@@ -19,6 +19,8 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
     private var authContinuation: CheckedContinuation<CLAuthorizationStatus, Never>?
     private var timeoutTask: Task<Void, Never>?
     private var authTimeoutTask: Task<Void, Never>?
+    private var accuracyContinuation: CheckedContinuation<Void, Never>?
+    private var accuracyTimeoutTask: Task<Void, Never>?
 
     @Published var authorizationStatus: CLAuthorizationStatus = .notDetermined
 
@@ -30,6 +32,12 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     // MARK: - Public API
+
+    var isAuthorized: Bool {
+        [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus)
+    }
+
+    var isPrecise: Bool { isAuthorized && manager.accuracyAuthorization == .fullAccuracy }
 
     func requestLocation() async -> LocationResult {
         switch manager.authorizationStatus {
@@ -68,7 +76,8 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
     // MARK: - CLLocationManagerDelegate
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let location = locations.first else { return }
+        // Oldest first, so the last one is where the user is now
+        guard let location = locations.last else { return }
         let isPrecise = manager.accuracyAuthorization == .fullAccuracy
         Task { @MainActor in
             self.timeoutTask?.cancel()
@@ -100,12 +109,29 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
 
     /// Asks for precise location for this session; the key names the purpose
     /// string in Info.plist's NSLocationTemporaryUsageDescriptionDictionary.
+    ///
+    /// Gives up after a minute and carries on with what there is, for the same
+    /// reason as `waitForAuthorization`: "Detecting location…" has no way out.
     private func requestTemporaryFullAccuracy() async {
+        finishAccuracyRequest()
+        accuracyTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.finishAccuracyRequest()
+        }
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-            manager.requestTemporaryFullAccuracyAuthorization(withPurposeKey: "BallparkDetection") { @Sendable _ in
-                cont.resume()
+            accuracyContinuation = cont
+            manager.requestTemporaryFullAccuracyAuthorization(withPurposeKey: "BallparkDetection") { @Sendable [weak self] _ in
+                Task { @MainActor in self?.finishAccuracyRequest() }
             }
         }
+    }
+
+    private func finishAccuracyRequest() {
+        accuracyTimeoutTask?.cancel()
+        let pending = accuracyContinuation
+        accuracyContinuation = nil
+        pending?.resume()
     }
 
     private func startTimeout() {
