@@ -3,26 +3,21 @@ import SwiftUI
 struct LiveCardView: View {
     let card: MatchupCard
 
+    /// The matchup beside its splits where there is width for both, so it all
+    /// shows without scrolling on a short, wide screen; else one column.
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             SituationStripView(situation: card.situation)
-            MatchupBlockView(
-                batter: card.batter,
-                pitcher: card.pitcher,
-                batterGame: card.batterGame,
-                pitcherGame: card.pitcherGame
-            )
 
-            if let bvp = card.bvp {
-                BvPCardView(bvp: bvp)
-            }
-
-            if !card.batterSplits.isEmpty {
-                BatterSplitsGroupView(splits: card.batterSplits)
-            }
-
-            if let pitcherSplit = card.pitcherSplit {
-                SplitCardView(split: pitcherSplit)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 24) {
+                    column { matchup }
+                    column { splits }
+                }
+                VStack(alignment: .leading, spacing: 20) {
+                    matchup
+                    splits
+                }
             }
 
             if let event = card.lastEvent {
@@ -30,6 +25,38 @@ struct LiveCardView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: card.situation.displayInning)
+    }
+
+    /// One of two equal columns. The ideal width is what ViewThatFits goes by:
+    /// enough for a long name, or a slash line with its sample size beside it.
+    private func column(@ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 20, content: content)
+            .frame(minWidth: 380, idealWidth: 380, maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var matchup: some View {
+        MatchupBlockView(
+            batter: card.batter,
+            pitcher: card.pitcher,
+            batterGame: card.batterGame,
+            pitcherGame: card.pitcherGame
+        )
+
+        if let bvp = card.bvp {
+            BvPCardView(bvp: bvp)
+        }
+    }
+
+    @ViewBuilder
+    private var splits: some View {
+        if !card.batterSplits.isEmpty {
+            BatterSplitsGroupView(splits: card.batterSplits)
+        }
+
+        if let pitcherSplit = card.pitcherSplit {
+            SplitCardView(split: pitcherSplit)
+        }
     }
 }
 

@@ -24,5 +24,6 @@ The owner runs Claude Code locally on a Mac, in the project folder, and opens th
 
 - "Today" rolls over at 3 a.m. Eastern for every venue (`APIDates.todayString()` in `Services/APIDates.swift`, the one place it is computed), so late West Coast games stay listed after local midnight. It is not the venue's or the device's time zone.
 - Split display thresholds live in `Models/SplitThresholds.swift`; the README "Data Notes" section describes the intended values.
+- Lay out by available width or size class, never by device. `LiveCardView` puts the matchup beside its splits wherever both columns fit (an iPad, an iPhone Duo open and held sideways) and in one column elsewhere. `ContentView` caps a game at 1000 points wide and every other screen at 700.
 - Version bumps are their own commits, titled like `Bump to 1.6 (8)`.
 - Commit messages are short imperative sentences describing what changed.

@@ -4,10 +4,13 @@ struct ContentView: View {
     @StateObject private var app = AppViewModel()
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-    /// Every screen is one narrow column of cards. Unbounded it spans the full
-    /// width of an iPad, so cap it and let the ZStack centre it.
+    /// Every screen is a narrow column of cards, or two for a live game (see
+    /// LiveCardView). Unbounded it spans the full width of an iPad, so cap it
+    /// and let the ZStack centre it.
     private var contentMaxWidth: CGFloat {
-        horizontalSizeClass == .regular ? 700 : .infinity
+        guard horizontalSizeClass == .regular else { return .infinity }
+        if case .game = app.state { return 1000 }
+        return 700
     }
 
     var body: some View {
